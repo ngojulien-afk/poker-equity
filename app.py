@@ -1,9 +1,7 @@
 from flask import Flask, render_template, request, jsonify
-from math import comb
 import os
 import json
 import hashlib
-import poker_engine as pe
 
 # psycopg2 is only needed for cloud sync (Neon). Keep it optional so the app
 # still runs locally without a database configured.
@@ -12,14 +10,30 @@ try:
 except ImportError:  # pragma: no cover
     psycopg2 = None
 
-# Absolute template folder so Flask finds templates regardless of the working
-# directory (important on Vercel's serverless runtime).
+# Absolute folders so Flask finds them regardless of the working directory
+# (important on Vercel's serverless runtime). Static assets live under
+# templates/ so the existing Vercel `includeFiles: templates/**` ships them.
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-app = Flask(__name__, template_folder=os.path.join(BASE_DIR, 'templates'))
+app = Flask(
+    __name__,
+    template_folder=os.path.join(BASE_DIR, 'templates'),
+    static_folder=os.path.join(BASE_DIR, 'templates', 'static'),
+    static_url_path='/static',
+)
 
 # Neon / Postgres connection string (set in Vercel env vars). Use the *pooled*
 # connection string from Neon for serverless.
 DATABASE_URL = os.environ.get('DATABASE_URL')
+
+# Bump to bust browser caches of the static assets after a deploy.
+ASSET_VERSION = '2.0.0'
+
+# What can be synced, and the table each kind lives in. 'ranges' keeps the
+# original table so data saved by the previous version is still found.
+SYNC_TABLES = {
+    'ranges': 'ranges',
+    'festivals': 'festivals',
+}
 
 
 # ---------------------------------------------------------------------------
@@ -36,9 +50,10 @@ def _db_conn():
     return psycopg2.connect(DATABASE_URL)
 
 
-def _ensure_table(cur):
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS ranges (
+def _ensure_table(cur, table):
+    # `table` only ever comes from SYNC_TABLES, never from the request.
+    cur.execute(f"""
+        CREATE TABLE IF NOT EXISTS {table} (
             user_key   TEXT PRIMARY KEY,
             data       JSONB NOT NULL,
             updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -52,189 +67,31 @@ def _user_key(passphrase):
     return hashlib.sha256(('pkr-sync:' + passphrase).encode('utf-8')).hexdigest()
 
 
-def _parse_board(board_strs):
-    cards = []
-    for c in board_strs:
-        if c and c.strip():
-            cards.append(pe.card_to_int(c.strip()))
-    return cards
-
-
-def _is_specific(range_str):
-    """True only if the string is a single concrete hand like 'AhKs'."""
-    r = range_str.strip()
-    return (len(r) == 4
-            and r[1].lower() in 'cdhs'
-            and r[3].lower() in 'cdhs')
+def _sync_args(data):
+    """Validate passphrase + kind. Returns (passphrase, table) or raises
+    ValueError with a user-facing message."""
+    pw = (data.get('passphrase') or '').strip()
+    if len(pw) < 4:
+        raise ValueError('Passphrase too short (min 4 characters).')
+    kind = data.get('kind') or 'ranges'
+    table = SYNC_TABLES.get(kind)
+    if not table:
+        raise ValueError(f'Unknown sync kind: {kind}')
+    return pw, table
 
 
 @app.route('/')
 def index():
-    return render_template('index.html')
-
-
-@app.route('/api/equity', methods=['POST'])
-def calculate_equity():
-    data = request.json or {}
-    players = data.get('players', [])
-    board_strs = data.get('board', [])
-
-    try:
-        board = _parse_board(board_strs)
-    except ValueError as e:
-        return jsonify({'error': f'Invalid board card: {e}'}), 400
-
-    if len(players) < 2:
-        return jsonify({'error': 'At least 2 players required'}), 400
-
-    player_ranges = []
-    player_meta = []
-    all_specific = True
-
-    for p in players:
-        rstr = p.get('range', '').strip()
-        if not rstr:
-            return jsonify({'error': 'Each player must have a range'}), 400
-
-        # Only block board cards when parsing — inter-player conflicts are
-        # resolved inside the Monte Carlo sampler, not at parse time.
-        combos = pe.parse_range(rstr, board)
-        if not combos:
-            return jsonify({'error': f'No valid combos for: {rstr}'}), 400
-
-        is_spec = _is_specific(rstr) and len(combos) == 1
-        all_specific = all_specific and is_spec
-
-        player_ranges.append(combos)
-        player_meta.append({'range': rstr, 'combos': len(combos)})
-
-    iters = int(data.get('iterations', 20000))
-
-    # Full enumeration only when board is on flop+ (few remaining cards needed).
-    # Preflop: C(48,5)=1.7M → too slow. Flop: C(45,2)=990. Turn: 44. Fast enough.
-    board_needed = 5 - len(board)
-    remaining_approx = 52 - 4 - len(board)
-    enum_size = comb(max(remaining_approx, 0), board_needed) if board_needed >= 0 else 0
-
-    if all_specific and len(player_ranges) == 2 and enum_size <= 50000:
-        hand1 = list(player_ranges[0][0])
-        hand2 = list(player_ranges[1][0])
-        results = pe.equity_enum([hand1, hand2], board)
-    else:
-        results = pe.equity_mc(player_ranges, board, iters)
-
-    if results is None:
-        return jsonify({'error': 'Cannot calculate — ranges too constrained or incompatible'}), 400
-
-    for i, r in enumerate(results):
-        r['range'] = player_meta[i]['range']
-        r['combos'] = player_meta[i]['combos']
-
-    return jsonify({'results': results})
-
-
-@app.route('/api/validate_range', methods=['POST'])
-def validate_range():
-    data = request.json or {}
-    rstr = data.get('range', '')
-    board_strs = data.get('board', [])
-    try:
-        board = _parse_board(board_strs)
-        total_combos = pe.count_range(rstr)
-        available = len(pe.parse_range(rstr, board))
-        return jsonify({'combos': total_combos, 'available': available, 'valid': True})
-    except Exception as e:
-        return jsonify({'combos': 0, 'available': 0, 'valid': False, 'error': str(e)})
-
-
-@app.route('/api/scenario/turn', methods=['POST'])
-def analyze_turn():
-    data = request.json or {}
-    range1 = data.get('range1', '').strip()
-    range2 = data.get('range2', '').strip()
-    flop_strs = data.get('flop', [])
-
-    try:
-        flop = _parse_board(flop_strs)
-    except ValueError as e:
-        return jsonify({'error': f'Invalid card: {e}'}), 400
-
-    if len(flop) != 3:
-        return jsonify({'error': 'Flop must have exactly 3 cards'}), 400
-
-    spec1 = _is_specific(range1)
-    spec2 = _is_specific(range2)
-
-    try:
-        if spec1 and spec2:
-            hand1 = [pe.card_to_int(range1[:2]), pe.card_to_int(range1[2:])]
-            hand2 = [pe.card_to_int(range2[:2]), pe.card_to_int(range2[2:])]
-            # Check for card collision
-            if set(hand1) & set(hand2) or set(hand1+hand2) & set(flop):
-                return jsonify({'error': 'Card conflict between hands and board'}), 400
-            results = pe.scenario_turn((hand1, hand2), flop, specific=True)
-        else:
-            r1 = pe.parse_range(range1, flop)
-            r2 = pe.parse_range(range2, flop)
-            if not r1:
-                return jsonify({'error': f'Invalid or empty range: {range1}'}), 400
-            if not r2:
-                return jsonify({'error': f'Invalid or empty range: {range2}'}), 400
-            results = pe.scenario_turn((r1, r2), flop, specific=False, iters_per_card=600)
-    except Exception as e:
-        import traceback
-        return jsonify({'error': str(e), 'detail': traceback.format_exc()}), 500
-
-    return jsonify({'results': results})
-
-
-@app.route('/api/scenario/river', methods=['POST'])
-def analyze_river():
-    data = request.json or {}
-    range1 = data.get('range1', '').strip()
-    range2 = data.get('range2', '').strip()
-    flop_strs = data.get('flop', [])
-    turn_str = data.get('turn', '').strip()
-
-    try:
-        flop = _parse_board(flop_strs)
-        turn = pe.card_to_int(turn_str)
-    except ValueError as e:
-        return jsonify({'error': f'Invalid card: {e}'}), 400
-
-    spec1 = _is_specific(range1)
-    spec2 = _is_specific(range2)
-
-    try:
-        if spec1 and spec2:
-            hand1 = [pe.card_to_int(range1[:2]), pe.card_to_int(range1[2:])]
-            hand2 = [pe.card_to_int(range2[:2]), pe.card_to_int(range2[2:])]
-            if set(hand1) & set(hand2) or set(hand1+hand2) & set(flop+[turn]):
-                return jsonify({'error': 'Card conflict between hands and board'}), 400
-            results = pe.scenario_river((hand1, hand2), flop, turn, specific=True)
-        else:
-            blocked = flop + [turn]
-            r1 = pe.parse_range(range1, blocked)
-            r2 = pe.parse_range(range2, blocked)
-            if not r1:
-                return jsonify({'error': f'Invalid or empty range: {range1}'}), 400
-            if not r2:
-                return jsonify({'error': f'Invalid or empty range: {range2}'}), 400
-            results = pe.scenario_river((r1, r2), flop, turn, specific=False, iters_per_card=600)
-    except Exception as e:
-        import traceback
-        return jsonify({'error': str(e), 'detail': traceback.format_exc()}), 500
-
-    return jsonify({'results': results})
+    return render_template('index.html', v=ASSET_VERSION)
 
 
 @app.route('/api/sync/pull', methods=['POST'])
 def sync_pull():
-    """Return the whole saved-ranges blob for a passphrase."""
-    data = request.json or {}
-    pw = (data.get('passphrase') or '').strip()
-    if len(pw) < 4:
-        return jsonify({'error': 'Passphrase too short (min 4 characters).'}), 400
+    """Return the whole saved blob (ranges or festivals) for a passphrase."""
+    try:
+        pw, table = _sync_args(request.json or {})
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
     try:
         conn = _db_conn()
     except RuntimeError as e:
@@ -242,9 +99,9 @@ def sync_pull():
     try:
         with conn:
             with conn.cursor() as cur:
-                _ensure_table(cur)
+                _ensure_table(cur, table)
                 cur.execute(
-                    "SELECT data, updated_at FROM ranges WHERE user_key = %s",
+                    f"SELECT data, updated_at FROM {table} WHERE user_key = %s",
                     (_user_key(pw),))
                 row = cur.fetchone()
         if not row:
@@ -262,14 +119,15 @@ def sync_pull():
 
 @app.route('/api/sync/push', methods=['POST'])
 def sync_push():
-    """Upsert the whole saved-ranges blob for a passphrase."""
+    """Upsert the whole saved blob (ranges or festivals) for a passphrase."""
     data = request.json or {}
-    pw = (data.get('passphrase') or '').strip()
-    ranges = data.get('data')
-    if len(pw) < 4:
-        return jsonify({'error': 'Passphrase too short (min 4 characters).'}), 400
-    if not isinstance(ranges, dict):
-        return jsonify({'error': 'Invalid ranges payload.'}), 400
+    try:
+        pw, table = _sync_args(data)
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    blob = data.get('data')
+    if not isinstance(blob, dict):
+        return jsonify({'error': 'Invalid payload.'}), 400
     try:
         conn = _db_conn()
     except RuntimeError as e:
@@ -277,14 +135,14 @@ def sync_push():
     try:
         with conn:
             with conn.cursor() as cur:
-                _ensure_table(cur)
-                cur.execute("""
-                    INSERT INTO ranges (user_key, data, updated_at)
+                _ensure_table(cur, table)
+                cur.execute(f"""
+                    INSERT INTO {table} (user_key, data, updated_at)
                     VALUES (%s, %s, now())
                     ON CONFLICT (user_key)
                     DO UPDATE SET data = EXCLUDED.data, updated_at = now()
                     RETURNING updated_at
-                """, (_user_key(pw), json.dumps(ranges)))
+                """, (_user_key(pw), json.dumps(blob)))
                 ts = cur.fetchone()[0]
         return jsonify({'ok': True, 'updated_at': ts.isoformat()})
     except Exception as e:
@@ -294,5 +152,5 @@ def sync_push():
 
 
 if __name__ == '__main__':
-    print("PokerEquity running at http://localhost:8080")
+    print("Poker app running at http://localhost:8080")
     app.run(debug=True, port=8080)
