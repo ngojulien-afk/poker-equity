@@ -1,0 +1,21 @@
+[
+  {
+    "id": "postflop",
+    "title": "Le jeu postflop",
+    "sub": "Module I · chapitre 2 · pots simples et blind vs blind",
+    "intro": "## Les 7 idées qui reviennent partout\n1. **Texture → qui a l'avantage (range et nuts) → fréquence → sizing → quelles mains on cible.** Toujours cette méthode.\n2. **Peu de mises = mises grosses ; beaucoup de mises = mises petites.**\n3. Hors de position, sans avantage : **on checke beaucoup** (check range souvent).\n4. **La population c-bet trop, bluffe trop peu au 3e barrel, overfolde vs overbets et vs check-raise.**\n5. **Gros sizing adverse en basses limites = value** : fold sans complexe. Petits sizings = beaucoup de bluffs.\n6. Une main moyenne sans 3 streets de value : **contrôle du pot** (bet/check ou check/call).\n7. Comprendre le « pourquoi » plutôt qu'apprendre les tableaux par cœur (ICM, KO, profils changent tout).",
+    "short": "Postflop"
+  },
+  {
+    "id": "3bet",
+    "title": "Les pots 3-bet",
+    "sub": "Module I · flop, turn et river en pot 3-bet",
+    "short": "3-bet"
+  },
+  {
+    "id": "ko",
+    "title": "Les tournois KO",
+    "sub": "Module I · calcul des bounties, ranges préflop, short stack",
+    "short": "KO"
+  }
+]

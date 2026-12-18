@@ -6,12 +6,13 @@
 
 function route(){
   const parts = (location.hash || '#/ranges').replace(/^#\/?/, '').split('/');
-  const view = ['festivals', 'notes'].includes(parts[0]) ? parts[0] : 'ranges';
+  const view = ['festivals', 'notes', 'fiches'].includes(parts[0]) ? parts[0] : 'ranges';
   $$('.view').forEach(v => v.classList.toggle('on', v.id === 'view-' + view));
   $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === view));
   if (view === 'festivals') Fest.show(parts[1] || null, parts[2] || null);
   if (view === 'notes') Notes.show();
-  document.title = {festivals:'Festivals', notes:'Notes', ranges:'Ranges'}[view] + ' · PokerEquity';
+  if (view !== 'fiches') document.title = {festivals:'Festivals', notes:'Notes', ranges:'Ranges'}[view] + ' · PokerEquity';
+  if (view === 'fiches') Fiches.show(parts[1] || null, parts[2] || null);
 }
 
 /* ── Settings sheet ── */
@@ -82,6 +83,7 @@ document.addEventListener('DOMContentLoaded', () => {
   Ranges.init();
   Fest.init();
   Notes.init();
+  Fiches.init();
   $$('[data-settings]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); openSettings(); }));
   window.addEventListener('hashchange', route);
   route();
