@@ -89,7 +89,7 @@ select{appearance:none;-webkit-appearance:none;
 .bottomnav{
   position:fixed;left:0;right:0;bottom:0;z-index:50;
   height:calc(var(--bottombar-h) + var(--safe-b));padding-bottom:var(--safe-b);
-  display:grid;grid-template-columns:repeat(4,1fr);
+  display:grid;grid-template-columns:repeat(5,1fr);
   background:rgba(12,16,22,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
   border-top:1px solid var(--line);
 }
@@ -477,3 +477,52 @@ main{max-width:1240px;margin:0 auto;padding:14px 12px calc(var(--bottombar-h) + 
   .rl-side .card + .card{margin-top:0}
   .rl-side .chips.scroll{flex-wrap:wrap;overflow:visible}
 }
+
+/* ═════════ FICHES ═════════ */
+.fi-chap + .fi-chap{margin-top:12px}
+.fi-chap-h{display:flex;align-items:flex-start;gap:10px;margin-bottom:8px}
+.fi-chap-h > div{flex:1;min-width:0}
+.fi-chap-n{font-size:12.5px;color:var(--muted);font-weight:700;padding-top:3px}
+.fi-sub{font-size:12.5px;color:var(--muted);margin-top:2px}
+.fi-kicker{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--accent);margin-bottom:3px}
+.fi-rows{display:grid;gap:2px;margin:0 -6px}
+.fi-row{display:flex;align-items:center;gap:10px;padding:10px 6px;border-radius:10px;color:var(--text);text-decoration:none;transition:background .15s}
+.fi-row:hover{background:var(--surface-2)}
+.fi-num{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--surface-3);font-size:12.5px;font-weight:750;color:var(--text-2);flex-shrink:0}
+.fi-row.read .fi-num{background:rgba(52,211,153,.12);color:var(--accent)}
+.fi-row.read .fi-title{color:var(--text-2)}
+.fi-main{flex:1;min-width:0}
+.fi-title{font-weight:650;font-size:14.5px;line-height:1.3;display:block}
+.fi-snip{font-size:12.5px;color:var(--muted);margin-top:3px;line-height:1.4}
+.fi-snip mark{background:rgba(251,191,36,.22);color:var(--text);border-radius:3px;padding:0 1px}
+.fi-ck{width:20px;color:var(--accent);flex-shrink:0}
+.fi-ck svg{width:18px;height:18px}
+.fi-intro{margin:4px 0 8px;background:var(--bg-2);border:1px solid var(--line);border-radius:12px;padding:0 12px}
+.fi-intro summary{cursor:pointer;padding:10px 0;font-weight:700;font-size:13.5px;color:var(--warn)}
+.fi-intro[open] summary{border-bottom:1px solid var(--line);margin-bottom:6px}
+.fi-doc{padding:16px 16px 8px}
+.fi-md{font-size:15px;line-height:1.6;color:var(--text);overflow-wrap:anywhere}
+.fi-md h1,.fi-md h2,.fi-md h3{line-height:1.3;margin:22px 0 8px}
+.fi-md h2{font-size:18px;font-weight:750;padding-top:14px;border-top:1px solid var(--line)}
+.fi-md > h2:first-child{border-top:0;padding-top:0;margin-top:2px}
+.fi-md h3{font-size:15.5px;font-weight:700;color:var(--accent)}
+.fi-md p,.fi-md ul,.fi-md ol,.fi-md blockquote,.fi-md .fi-table{margin:0 0 12px}
+.fi-md ul,.fi-md ol{padding-left:22px}
+.fi-md li{margin:3px 0}
+.fi-md li > ul,.fi-md li > ol{margin:3px 0 0}
+.fi-md strong{color:#fff;font-weight:700}
+.fi-md em{color:var(--text-2)}
+.fi-md code{font-size:.9em;background:var(--surface-3);padding:1px 5px;border-radius:5px}
+.fi-md blockquote{border-left:3px solid var(--accent);background:rgba(52,211,153,.06);padding:8px 12px;border-radius:0 10px 10px 0;color:var(--text-2)}
+.fi-md blockquote p:last-child{margin-bottom:0}
+.fi-md hr{border:0;border-top:1px solid var(--line-2);margin:18px 0}
+.fi-table{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px}
+.fi-md table{border-collapse:collapse;width:100%;font-size:13.5px;line-height:1.45}
+.fi-md th,.fi-md td{padding:7px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);min-width:90px}
+.fi-md th{background:var(--surface-2);font-weight:700;color:var(--text-2);font-size:12.5px}
+.fi-md tr:last-child td{border-bottom:0}
+.fi-nav{display:flex;justify-content:space-between;gap:10px;margin-top:10px}
+.fi-nav .btn{display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+.fi-nav svg{width:16px;height:16px}
+.fi-flip{display:inline-flex;transform:scaleX(-1)}
+@media (min-width:1000px){ #view-fiches{max-width:880px;margin:0 auto} }

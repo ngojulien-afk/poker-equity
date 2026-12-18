@@ -26,7 +26,7 @@ app = Flask(
 DATABASE_URL = os.environ.get('DATABASE_URL')
 
 # Bump to bust browser caches of the static assets after a deploy.
-ASSET_VERSION = '2.1.0'
+ASSET_VERSION = '2.2.0'
 
 # What can be synced, and the table each kind lives in. 'ranges' keeps the
 # original table so data saved by the previous version is still found.
