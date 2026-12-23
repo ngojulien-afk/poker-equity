@@ -65,7 +65,7 @@ const Notes = (() => {
     return n;
   }
   const hasCards = n => [...n.hero, ...n.vill, ...n.board].some(Boolean);
-  const hasHand = n => hasCards(n) || n.heroPos || n.villPos || n.stack || Object.values(n.act).some(x => x && x.trim());
+  const hasHand = n => !!n.hh || hasCards(n) || n.heroPos || n.villPos || n.stack || Object.values(n.act).some(x => x && x.trim());
   const isEmpty = n => !n.title.trim() && !n.villain.trim() && !n.text.trim() && !n.tags.length && !hasHand(n);
 
   const festivals = () => {
@@ -93,7 +93,8 @@ const Notes = (() => {
   /* ─── List page ─── */
   function haystack(n){
     return [titleOf(n), n.villain, n.text, n.tags.join(' '), Object.values(n.act).join(' '), n.heroPos, n.villPos,
-      handClass(n.hero), [...n.hero, ...n.board].filter(Boolean).join(' '), festName(n.fest)].join(' ').toLowerCase();
+      handClass(n.hero), [...n.hero, ...n.board].filter(Boolean).join(' '), festName(n.fest),
+      n.hh ? [n.hh.event, n.hh.site, n.hh.id].join(' ') : ''].join(' ').toLowerCase();
   }
   function filtered(){
     const q = ui.q.trim().toLowerCase();
@@ -134,6 +135,9 @@ const Notes = (() => {
       ${meta ? `<div class="n-meta">${meta}</div>` : ''}
       ${preview ? `<div class="n-text">${esc(preview)}</div>` : ''}
       ${n.tags.length ? `<div class="n-tags">${n.tags.map(x => `<span class="tag">${esc(x)}</span>`).join('')}</div>` : ''}
+      ${n.hh ? `<div class="n-hh"><button class="btn btn-sm btn-primary" data-n="replay" data-v="${n.id}">▶ Rejouer</button>
+        <button class="btn btn-sm" data-n="share" data-v="${n.id}">${ICON.share} Partager</button>
+        <span class="n-src">${esc(n.hh.site || '')}</span></div>` : ''}
     </div>`;
   }
 
@@ -143,6 +147,7 @@ const Notes = (() => {
       root.innerHTML = `
         <div class="page-head">
           <div class="h1">Notes</div>
+          <button class="btn btn-sm" data-n="import" aria-label="Importer une main (screenshot ou texte)">${ICON.upload} HH</button>
           <button class="btn btn-sm" data-n="new" data-v="read">${ICON.plus} Read</button>
           <button class="btn btn-sm btn-primary" data-n="new" data-v="spot">${ICON.plus} Spot</button>
         </div>
@@ -190,6 +195,9 @@ const Notes = (() => {
       case 'new': noteSheet(null, v); break;
       case 'open': { const n = D.items[v]; if (n && !n.deleted) noteSheet(n); break; }
       case 'flag': { e.stopPropagation(); const n = D.items[v]; if (!n) return; n.review = !n.review; save(n, true); renderList(); toast(n.review ? 'Marqué à revoir ⚑' : 'Retiré de « à revoir »'); break; }
+      case 'replay': { e.stopPropagation(); const n = D.items[v]; if (n && n.hh) HH.replay(normalize(n)); break; }
+      case 'share': { e.stopPropagation(); const n = D.items[v]; if (n) HH.shareSheet(normalize(n)); break; }
+      case 'import': importSheet(); break;
       case 'filter': ui.filter = v; renderList(); break;
       case 'who': if (v){ ui.q = v; ui.filter = 'all'; renderList(); window.scrollTo({top:0}); } break;
     }
@@ -249,7 +257,8 @@ const Notes = (() => {
     function renderType(){
       const nf = $('.nf', S);
       nf.dataset.type = d.type;
-      nf.classList.toggle('hand-open', handOpen);
+      nf.classList.toggle('hand-open', handOpen && !d.hh);
+      nf.classList.toggle('has-hh', !!d.hh);
       $$('.nf-type button', S).forEach(b => b.classList.toggle('on', b.dataset.t === d.type));
       $('#nf-text', S).placeholder = d.type === 'read'
         ? 'Ce que tu as vu : style, tailles de mise, tells, mains montrées…'
@@ -295,6 +304,7 @@ const Notes = (() => {
         </div>
 
         <div class="nf-sec sec-hand">
+          ${d.hh ? hhBox(d) : ''}
           <button type="button" class="btn btn-block add-hand" data-open-hand>${ICON.plus} Ajouter une main (cartes, board, action)</button>
           <div class="hand-body">
             <div class="group-label">Main & board <span class="hint" id="nf-hc"></span></div>
@@ -328,7 +338,7 @@ const Notes = (() => {
           <div class="full"><button type="button" class="btn btn-block review-btn" id="nf-review">${ICON.flag} À revoir</button></div>
         </div>
       </div>`,
-      foot: `${isNew ? '' : `<button class="btn btn-danger" data-del>${ICON.trash} Supprimer</button>`}<button class="btn btn-primary" data-close>${ICON.check} ${isNew ? 'Enregistrer' : 'Fermer'}</button>`,
+      foot: `${isNew ? '' : `<button class="btn btn-danger btn-icon" data-del aria-label="Supprimer">${ICON.trash}</button>`}<button class="btn" data-share>${ICON.share} Partager</button><button class="btn btn-primary" data-close>${ICON.check} ${isNew ? 'Enregistrer' : 'Fermer'}</button>`,
       onMount(s, close){
         S = s;
         renderType();
@@ -347,6 +357,8 @@ const Notes = (() => {
           if ((x = t.closest('[data-hp]'))){ d.heroPos = d.heroPos === x.dataset.hp ? '' : x.dataset.hp; touch(); renderChips(); renderComp(); return; }
           if ((x = t.closest('[data-vp]'))){ d.villPos = d.villPos === x.dataset.vp ? '' : x.dataset.vp; touch(); renderChips(); renderComp(); return; }
           if ((x = t.closest('[data-tag]'))){ const g = x.dataset.tag; d.tags = d.tags.includes(g) ? d.tags.filter(y => y !== g) : [...d.tags, g]; touch(); renderChips(); return; }
+          if ((x = t.closest('[data-hh]'))){ if (x.dataset.hh === 'replay') HH.replay(d); else HH.shareSheet(d); return; }
+          if (t.closest('[data-share]')){ HH.shareSheet(d); return; }
           if (t.closest('#nf-review')){ d.review = !d.review; touch(); $('#nf-review', s).classList.toggle('on', d.review); return; }
           if (t.closest('[data-del]')){
             confirmSheet('Supprimer cette note ?', esc(titleOf(d)), 'Supprimer', true).then(ok => {
@@ -383,6 +395,118 @@ const Notes = (() => {
     });
   }
 
+  function hhBox(n){
+    const h = n.hh;
+    const hero = h.players.find(p => p.hero);
+    return `<div class="hh-box">
+      <div class="hh-h"><b>${esc(h.event || 'Main importée')}</b><span>${esc([h.site, h.players.length + ' joueurs', h.id ? '#' + h.id : ''].filter(Boolean).join(' · '))}</span></div>
+      <div class="n-cards">${hero ? `<span class="pcs">${hero.cards.map(c => cardHTML(c, 'sm')).join('')}</span><span class="sep"></span>` : ''}${boardHTML(h.board, 'sm')}</div>
+      ${h.warnings && h.warnings.length ? `<div class="hh-warn">⚠︎ ${h.warnings.length} point${h.warnings.length > 1 ? 's' : ''} à vérifier (voir le replayer)</div>` : ''}
+      <div class="row" style="margin-top:10px"><button type="button" class="btn btn-sm btn-primary" data-hh="replay">▶ Rejouer la main</button><button type="button" class="btn btn-sm" data-hh="share">${ICON.share} Partager</button></div>
+    </div>`;
+  }
+
+  /* ─── Import a hand: screenshot (read on the server) or text history ─── */
+  async function shrinkImage(file, max = 1800){
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Image illisible.')); i.src = url; });
+      const r = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * r); c.height = Math.round(img.naturalHeight * r);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.9);
+    } finally { URL.revokeObjectURL(url); }
+  }
+
+  function addHand(h){
+    const n = blank('spot');
+    HH.toNote(h, n);
+    save(n);
+    return D.items[n.id];
+  }
+
+  function importSheet(){
+    let mode = 'shot', file = null, busy = false;
+    openSheet({
+      title:'Importer une main',
+      sub:'Natural8, GGPoker, PokerStars…',
+      body:`
+        <div class="seg" id="im-mode"><button type="button" data-m="shot" class="on">📷 Screenshot</button><button type="button" data-m="text">📋 Historique texte</button></div>
+        <div class="stack-v" style="margin-top:14px">
+          <div><label class="label" for="im-nick">Ton pseudo</label>
+            <input id="im-nick" value="${esc(Settings.get().nick || '')}" placeholder="Ton pseudo en ligne" autocomplete="off"></div>
+          <div id="im-shot">
+            <label class="drop" id="im-drop"><input type="file" id="im-file" accept="image/*" hidden>
+              <span class="drop-t">${ICON.upload}<b>Choisir une capture d'écran</b><small>l'historique de la main dans le client, toutes les streets visibles</small></span>
+              <img id="im-img" alt="" hidden></label>
+            <p class="help" style="margin-top:8px">L'image est lue par Claude sur le serveur (≈ 20 à 40 s) avec ta phrase secrète de synchro. Tu pourras vérifier la main dans le replayer.</p>
+          </div>
+          <div id="im-text" hidden>
+            <textarea id="im-txt" rows="9" class="code" placeholder="Colle ici l'historique texte de la main (PokerCraft, PokerStars…)"></textarea>
+          </div>
+          <div class="help" id="im-status"></div>
+        </div>`,
+      foot:`<button class="btn" data-close>Annuler</button><button class="btn btn-primary" id="im-go">Importer</button>`,
+      onMount(s, close){
+        const status = (m, err) => { $('#im-status', s).innerHTML = err ? `<span class="neg">✗ ${esc(m)}</span>` : esc(m); };
+        $('#im-mode', s).addEventListener('click', e => {
+          const b = e.target.closest('[data-m]'); if (!b || busy) return;
+          mode = b.dataset.m;
+          $$('#im-mode button', s).forEach(x => x.classList.toggle('on', x === b));
+          $('#im-shot', s).hidden = mode !== 'shot'; $('#im-text', s).hidden = mode !== 'text'; status('');
+        });
+        const setFile = f => {
+          if (!f || !/^image\//.test(f.type || 'image/')) return;
+          file = f;
+          const img = $('#im-img', s); img.src = URL.createObjectURL(f); img.hidden = false;
+          $('.drop-t', s).hidden = true; status('');
+        };
+        $('#im-file', s).addEventListener('change', e => setFile(e.target.files[0]));
+        const drop = $('#im-drop', s);
+        drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+        drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+        drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); setFile(e.dataTransfer.files[0]); });
+        s.addEventListener('paste', e => { const it = [...(e.clipboardData || {}).items || []].find(x => x.type.startsWith('image/')); if (it && mode === 'shot') setFile(it.getAsFile()); });
+        const done = h => {
+          const n = addHand(h);
+          close();
+          toast(h.warnings.length ? `Main ajoutée — ${h.warnings.length} point(s) à vérifier` : 'Main ajoutée à tes notes ✓');
+          setTimeout(() => HH.replay(n), 260);
+        };
+        $('#im-go', s).onclick = async () => {
+          if (busy) return;
+          const nick = $('#im-nick', s).value.trim();
+          Settings.set({nick});
+          if (mode === 'text'){
+            try { done(HH.fromText($('#im-txt', s).value, nick)); }
+            catch (e){ status(e.message, true); }
+            return;
+          }
+          if (!file){ status('Choisis une capture d’écran.', true); return; }
+          if (!Sync.enabled()){ status('Entre d’abord ta phrase secrète dans Réglages ⚙︎ (elle protège la lecture des screenshots).', true); return; }
+          busy = true;
+          const go = $('#im-go', s);
+          go.disabled = true; go.textContent = 'Lecture…';
+          status('Lecture de la main en cours…');
+          try {
+            const image = await shrinkImage(file);
+            const r = await fetch('/api/hh/parse', {method:'POST', headers:{'Content-Type':'application/json'},
+              body:JSON.stringify({passphrase:Sync.pass(), image, nick})});
+            let d = {};
+            try { d = await r.json(); } catch {}
+            if (!r.ok || !d.hand) throw new Error(d.error || ('Erreur ' + r.status));
+            done(HH.fromShot(d.hand, nick));
+          } catch (e){
+            status(e.message, true);
+          } finally {
+            busy = false; go.disabled = false; go.textContent = 'Importer';
+          }
+        };
+      },
+    });
+  }
+
   function init(){
     const root = $('#view-notes');
     root.addEventListener('click', onClick);
@@ -400,6 +524,6 @@ const Notes = (() => {
     },
   });
 
-  return {init, show:render, render, data: () => D,
+  return {init, show:render, render, data: () => D, addHand,
     importData(d){ const m = {...D.items}; Object.values((d && d.items) || {}).forEach(n => { if (n && n.id) m[n.id] = n; }); D = {v:1, items:m}; persist(); Sync.markDirty('notes'); }};
 })();
