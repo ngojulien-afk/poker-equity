@@ -155,7 +155,7 @@ const HH = (() => {
     players.forEach((p, i) => { if (p.pos === 'SB') setC(i, h.sb); if (p.pos === 'BB') setC(i, h.bb); });
     (j.actions || []).forEach(x => {
       const p = find(x.player);
-      if (p < 0){ h.warnings.push(`Action ignorée : joueur « ${x.player} » inconnu.`); return; }
+      if (p < 0){ h.warnings.push('Action ignorée : joueur non reconnu.'); return; }
       st = SMAP[String(x.street || '').toLowerCase()] || st;
       let a = String(x.action || '').toLowerCase();
       const shown = num(x.amount_shown), total = num(x.street_total_after);
@@ -166,7 +166,7 @@ const HH = (() => {
       if (a === 'call') to = total ?? (shown != null ? contrib(p) + shown : maxBet);
       else if (a === 'raise') to = total ?? shown;
       else if (a === 'bet') to = total ?? (contrib(p) + (shown || 0));
-      if (to == null){ h.warnings.push(`Montant manquant pour ${players[p].name}.`); return; }
+      if (to == null){ h.warnings.push(`Montant manquant pour Vilain ${players[p].pos || ''}.`.replace(' .', '.')); return; }
       setC(p, to);
       h.actions.push({st, p, a, to});
     });
@@ -358,7 +358,6 @@ const HH = (() => {
     n.villPos = vi >= 0 ? h.players[vi].pos : '';
     const eff = effStack(h);
     n.stack = eff != null && h.bb ? String(Math.round(eff / h.bb * 10) / 10) : '';
-    if (!n.villain && vi >= 0) n.villain = h.players[vi].name;
     if (!n.title) n.title = [h.event, h.site].filter(Boolean).join(' · ');
     if (h.date) n.date = h.date;
     const A = analyze(h).info;
@@ -474,6 +473,7 @@ const HH = (() => {
     let k = 0, timer = null;
     const hi = heroIdx(h);
     const np = h.players.length;
+    const NM = namer(h).name;           // "Moi", "Vilain" or "Vilain BTN": nicknames are never shown
     // seats around an ellipse, hero at the bottom
     const rot = hi >= 0 ? hi : 0;
     const geo = h.players.map((p, i) => {
@@ -491,7 +491,7 @@ const HH = (() => {
       const win = s.win && s.win.some(w => w.p === i);
       return `<div class="rp-seat ${isHero ? 'hero' : ''} ${s.folded[i] ? 'folded' : ''} ${s.next === i ? 'next' : ''} ${win ? 'win' : ''} ${s.last != null && h.actions[s.last].p === i ? 'acting' : ''}" style="left:${g.x}%;top:${g.y}%">
         ${cards}
-        <div class="rp-box"><div class="rp-name">${esc(isHero ? 'Moi' : p.name)}</div>
+        <div class="rp-box"><div class="rp-name">${esc(NM(i))}</div>
           <div class="rp-stack">${s.stack[i] == null ? '—' : amt(h, Math.max(0, s.stack[i]))}</div>
           <span class="rp-pos">${esc(p.pos || '')}</span></div>
         ${s.label[i] ? `<div class="rp-act">${esc(s.label[i])}</div>` : ''}
@@ -503,9 +503,9 @@ const HH = (() => {
       const x = S[k];
       if (x.t === 'deal') return `Blindes ${amt(h, h.sb)} / ${amt(h, h.bb)}${h.ante ? `, ante ${amt(h, h.ante)}` : ''} — cartes distribuées`;
       if (x.t === 'street') return `${ST_LABEL[x.st]} — pot ${amt(h, s.pot)}`;
-      if (x.t === 'act'){ const a = h.actions[x.i]; return `${a.p === hi ? 'Moi' : esc(h.players[a.p].name)} : ${longLabel(h, x.i, A[x.i])}`; }
+      if (x.t === 'act'){ const a = h.actions[x.i]; return `${esc(NM(a.p))} : ${longLabel(h, x.i, A[x.i])}`; }
       if (x.t === 'show') return 'Abattage';
-      if (x.t === 'win') return h.winners.map(w => `${w.p === hi ? 'Je gagne' : esc(h.players[w.p].name) + ' gagne'} ${amt(h, w.amt)}`).join(' · ');
+      if (x.t === 'win') return h.winners.map(w => `${w.p === hi ? 'Je gagne' : esc(NM(w.p)) + ' gagne'} ${amt(h, w.amt)}`).join(' · ');
       return '';
     }
 
@@ -516,9 +516,9 @@ const HH = (() => {
         if (x.t === 'street'){ st = x.st; const cs = h.board.slice(st === 'flop' ? 0 : BOARD_AT[st] - 1, BOARD_AT[st]);
           html += `<button class="rp-lst ${j <= k ? 'done' : ''}" data-step="${j}"><b>${ST_LABEL[st]}</b><span class="pcs">${cs.map(c => card(c, 'xs')).join('')}</span></button>`; return; }
         if (x.t === 'act'){ const a = h.actions[x.i];
-          html += `<button class="rp-li ${a.p === hi ? 'me' : ''} ${j === k ? 'on' : ''} ${j > k ? 'todo' : ''} ${a.a === 'fold' ? 'fold' : ''}" data-step="${j}"><span>${a.p === hi ? 'Moi' : esc(h.players[a.p].name)}</span><em>${esc(longLabel(h, x.i, A[x.i]))}</em></button>`; return; }
-        if (x.t === 'show') html += `<button class="rp-li ${j === k ? 'on' : ''} ${j > k ? 'todo' : ''}" data-step="${j}"><span>Abattage</span><em>${h.players.filter(p => p.showed).map(p => `${esc(p.name)} ${p.cards.map(c => card(c, 'xs')).join('')}`).join(' ')}</em></button>`;
-        if (x.t === 'win') html += `<button class="rp-li win ${j === k ? 'on' : ''} ${j > k ? 'todo' : ''}" data-step="${j}"><span>${h.winners.map(w => w.p === hi ? 'Moi' : esc(h.players[w.p].name)).join(', ')}</span><em>gagne ${h.winners.map(w => amt(h, w.amt)).join(' + ')}</em></button>`;
+          html += `<button class="rp-li ${a.p === hi ? 'me' : ''} ${j === k ? 'on' : ''} ${j > k ? 'todo' : ''} ${a.a === 'fold' ? 'fold' : ''}" data-step="${j}"><span>${esc(NM(a.p))}</span><em>${esc(longLabel(h, x.i, A[x.i]))}</em></button>`; return; }
+        if (x.t === 'show') html += `<button class="rp-li ${j === k ? 'on' : ''} ${j > k ? 'todo' : ''}" data-step="${j}"><span>Abattage</span><em>${h.players.map((p, i) => ({p, i})).filter(x => x.p.showed).map(({p, i}) => `${esc(NM(i))} ${p.cards.map(c => card(c, 'xs')).join('')}`).join(' ')}</em></button>`;
+        if (x.t === 'win') html += `<button class="rp-li win ${j === k ? 'on' : ''} ${j > k ? 'todo' : ''}" data-step="${j}"><span>${h.winners.map(w => esc(NM(w.p))).join(', ')}</span><em>gagne ${h.winners.map(w => amt(h, w.amt)).join(' + ')}</em></button>`;
       });
       return html;
     }

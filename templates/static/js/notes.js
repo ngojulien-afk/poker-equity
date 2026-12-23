@@ -94,7 +94,7 @@ const Notes = (() => {
   function haystack(n){
     return [titleOf(n), n.villain, n.text, n.tags.join(' '), Object.values(n.act).join(' '), n.heroPos, n.villPos,
       handClass(n.hero), [...n.hero, ...n.board].filter(Boolean).join(' '), festName(n.fest),
-      n.hh ? [n.hh.event, n.hh.site, n.hh.id, ...n.hh.players.map(p => p.name)].join(' ') : ''].join(' ').toLowerCase();
+      n.hh ? [n.hh.event, n.hh.site, n.hh.id].join(' ') : ''].join(' ').toLowerCase();
   }
   function filtered(){
     const q = ui.q.trim().toLowerCase();
