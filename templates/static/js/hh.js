@@ -337,6 +337,16 @@ const HH = (() => {
     return lastFolder ? lastFolder.p : -1;
   }
 
+  /* Opponents are never named in summaries and messages: "Vilain", plus the
+     position when more than one opponent is in the hand ("Vilain BTN"). */
+  function namer(h, upTo = Infinity, me = 'Moi'){
+    const hi = heroIdx(h);
+    const opp = [...new Set(h.actions.filter((a, i) => i < upTo && a.p !== hi && a.a !== 'fold').map(a => a.p))];
+    const multi = opp.length > 1;
+    const name = p => p === hi ? me : !multi && opp.includes(p) ? 'Vilain' : `Vilain ${h.players[p].pos || ''}`.trim();
+    return {name, opp, multi};
+  }
+
   /* Fill the note's own fields so lists, search and the share text work */
   function toNote(h, n){
     const hi = heroIdx(h), vi = mainVillain(h);
@@ -357,16 +367,16 @@ const HH = (() => {
     return n;
   }
 
-  /* one street as "Moi open 2 bb · Villain 3-bet 5.1 bb · 5 folds · Moi call" */
+  /* one street as "Moi open 2 bb · Vilain 3-bet 5.1 bb · 5 folds · Moi call" */
   function streetLine(h, A, st, {u, upTo = Infinity, me = 'Moi'} = {}){
     const hi = heroIdx(h);
-    const who = p => p === hi ? me : h.players[p].name;
+    const N = namer(h, upTo, me), who = N.name;
     const parts = [];
     let folds = 0;
     const flush = () => { if (folds){ parts.push(folds === 1 ? '1 fold' : `${folds} folds`); folds = 0; } };
     h.actions.forEach((a, i) => {
       if (a.st !== st || i >= upTo) return;
-      if (a.a === 'fold' && a.p !== hi){ folds++; return; }
+      if (a.a === 'fold' && a.p !== hi && !N.opp.includes(a.p)){ folds++; return; }
       flush();
       const txt = `${who(a.p)} ${longLabel(h, i, A[i], u)}`;
       parts.push(a.p === hi ? `*${txt}*` : txt);
@@ -407,8 +417,9 @@ const HH = (() => {
     out.push(`${blinds} · ${h.players.length} joueurs`);
     out.push('');
     if (hi >= 0){ const p = h.players[hi]; out.push(`🙋 Moi ${p.pos} · ${amt(h, p.stack, u)} · *${eCards(p.cards) || '?'}*`); }
-    const vi = mainVillain(h);
-    if (vi >= 0){ const p = h.players[vi]; out.push(`🆚 ${p.name} ${p.pos} · ${amt(h, p.stack, u)}`); }
+    const N = namer(h, upTo);
+    const vs = N.opp.length ? N.opp : [mainVillain(h)].filter(i => i >= 0);
+    vs.forEach(i => { const p = h.players[i]; out.push(`🆚 Vilain ${p.pos} · ${amt(h, p.stack, u)}`); });
     out.push('');
     const lastSt = upTo < Infinity ? h.actions[upTo].st : null;
     for (const st of STREETS){
@@ -432,8 +443,8 @@ const HH = (() => {
       h.players.forEach((p, i) => {
         const shows = p.showed && p.cards.length ? ` montre ${eCards(p.cards)}` : '';
         if (i === hi && winBy[i] != null) lines.push(`✅ Je gagne ${amt(h, winBy[i], u)}`);
-        else if (winBy[i] != null) lines.push(`🏁 ${p.name}${shows}${shows ? ' et' : ''} gagne ${amt(h, winBy[i], u)}`);
-        else if (shows) lines.push(`🏁 ${p.name}${shows}`);
+        else if (winBy[i] != null) lines.push(`🏁 ${N.name(i)}${shows}${shows ? ' et' : ''} gagne ${amt(h, winBy[i], u)}`);
+        else if (shows) lines.push(`🏁 ${N.name(i)}${shows}`);
       });
       if (lines.length) out.push('', ...lines);
     }
