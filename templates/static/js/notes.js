@@ -334,7 +334,7 @@ const Notes = (() => {
         <div class="nf-sec sec-meta form-grid">
           <div class="full"><label class="label" for="nf-title">Titre (optionnel)</label><input id="nf-title" value="${esc(d.title)}" autocomplete="off"></div>
           <div><label class="label" for="nf-date">Date</label><input type="date" id="nf-date" value="${esc(d.date)}"></div>
-          <div><label class="label" for="nf-fest">Festival</label><select id="nf-fest"><option value="">—</option>${fests.map(f => `<option value="${esc(f.id)}" ${f.id === d.fest ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></div>
+          <div><label class="label" for="nf-fest">Live (festival / club)</label><select id="nf-fest"><option value="">—</option>${fests.map(f => `<option value="${esc(f.id)}" ${f.id === d.fest ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></div>
           <div class="full"><button type="button" class="btn btn-block review-btn" id="nf-review">${ICON.flag} À revoir</button></div>
         </div>
       </div>`,

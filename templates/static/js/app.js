@@ -1,17 +1,19 @@
 /* ═══════════════════════════════════════════════════════════
-   App shell: routing (#/ranges, #/festivals[/id[/tab]], #/notes),
+   App shell: routing (#/ranges, #/live[/id[/tab]], #/notes),
    settings (cloud sync, backup / restore), boot.
 ═══════════════════════════════════════════════════════════ */
 'use strict';
 
 function route(){
   const parts = (location.hash || '#/ranges').replace(/^#\/?/, '').split('/');
+  if (parts[0] === 'festivals'){ location.replace('#/live' + (parts[1] ? '/' + parts.slice(1).join('/') : '')); return; }   // old links
+  if (parts[0] === 'live') parts[0] = 'festivals';
   const view = ['festivals', 'notes', 'fiches'].includes(parts[0]) ? parts[0] : 'ranges';
   $$('.view').forEach(v => v.classList.toggle('on', v.id === 'view-' + view));
   $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === view));
   if (view === 'festivals') Fest.show(parts[1] || null, parts[2] || null);
   if (view === 'notes') Notes.show();
-  if (view !== 'fiches') document.title = {festivals:'Festivals', notes:'Notes', ranges:'Ranges'}[view] + ' · PokerEquity';
+  if (view !== 'fiches') document.title = {festivals:'Live', notes:'Notes', ranges:'Ranges'}[view] + ' · PokerEquity';
   if (view === 'fiches') Fiches.show(parts[1] || null, parts[2] || null);
 }
 
@@ -22,14 +24,14 @@ function openSettings(){
     title:'Réglages',
     body:`
       <div class="card-title" style="margin-bottom:6px">${ICON.cloud.replace('<svg', '<svg width="15" height="15"')} Synchronisation cloud</div>
-      <p class="help" style="margin-bottom:10px">Utilise la même phrase secrète sur chaque appareil (téléphone, ordi) : tes ranges, tes festivals et tes notes se synchronisent automatiquement.</p>
+      <p class="help" style="margin-bottom:10px">Utilise la même phrase secrète sur chaque appareil (téléphone, ordi) : tes ranges, ton live et tes notes se synchronisent automatiquement.</p>
       <div class="row"><input id="st-pass" type="password" autocomplete="off" placeholder="Phrase secrète (4 caractères min.)" value="${esc(Sync.pass())}">
         <button class="btn" id="st-eye" type="button" aria-label="Afficher">${ICON.eye}</button></div>
       <div class="row" style="margin-top:8px"><button class="btn btn-primary grow" id="st-sync">Synchroniser maintenant</button></div>
       <div class="help" id="st-status" style="margin-top:8px"></div>
       <div class="divider"></div>
       <div class="card-title" style="margin-bottom:6px">Sauvegarde / restauration</div>
-      <p class="help" style="margin-bottom:10px">Copie un code contenant tes ranges, tes festivals et tes notes, puis colle-le dans une autre version de l'app. Les anciens codes (ranges seules) sont acceptés.</p>
+      <p class="help" style="margin-bottom:10px">Copie un code contenant tes ranges, ton live (festivals, clubs) et tes notes, puis colle-le dans une autre version de l'app. Les anciens codes (ranges seules) sont acceptés.</p>
       <div class="row"><button class="btn grow" id="st-export">${ICON.copy} Copier ma sauvegarde</button><button class="btn grow" id="st-import">${ICON.paste} Restaurer…</button></div>
       <div id="st-box" hidden style="margin-top:10px"><textarea id="st-text" rows="5" class="code" placeholder="Colle ton code ici"></textarea>
         <button class="btn btn-primary btn-block" id="st-apply" style="margin-top:8px">Appliquer</button></div>
@@ -67,7 +69,7 @@ function openSettings(){
         if (ranges && typeof ranges === 'object'){ Ranges.storeSet(Object.assign(Ranges.store(), ranges)); nr = Object.keys(ranges).length; if (nr) Sync.markDirty('ranges'); Ranges.refresh(); }
         if (o.app === 'pkr' && o.festivals){ Fest.importData(o.festivals); nf = Object.keys(o.festivals.items || {}).length; Fest.render(); }
         if (o.app === 'pkr' && o.notes){ Notes.importData(o.notes); nn = Object.values(o.notes.items || {}).filter(n => n && !n.deleted).length; }
-        $('#st-bstatus', s).textContent = `✓ Restauré : ${nr} range${nr > 1 ? 's' : ''}, ${nf} festival${nf > 1 ? 's' : ''}, ${nn} note${nn > 1 ? 's' : ''}.`;
+        $('#st-bstatus', s).textContent = `✓ Restauré : ${nr} range${nr > 1 ? 's' : ''}, ${nf} élément${nf > 1 ? 's' : ''} live, ${nn} note${nn > 1 ? 's' : ''}.`;
         $('#st-box', s).hidden = true;
         route();
       };
